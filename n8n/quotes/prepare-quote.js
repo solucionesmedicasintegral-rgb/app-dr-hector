@@ -12,7 +12,7 @@ const replacements = {
   correo: String(body.paciente?.correo || ''),
   vigencia_dias: String(body.vigencia_dias || '30'),
   vigencia_fecha: String(body.vigencia_fecha || ''),
-  total: body.mostrar_total===false||body.modo==='comparativa'?'No se suman':fmt(body.total)
+  total: body.mostrar_total===false||body.modo==='comparativa'?'':fmt(body.total)
 };
 for (let i = 0; i < 8; i++) {
   const it = items[i] || {};
