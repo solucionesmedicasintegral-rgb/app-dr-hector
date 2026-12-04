@@ -739,10 +739,14 @@ function citas(){
 }
 
 function defaultQuoteIncludes(item){
+  const name=String(item.nombre||item.name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  if(/inseminacion/.test(name)){
+    const attempts=Number(name.match(/(\d+)\s*intentos?/)?.[1]||1);
+    return 'Consultas de seguimiento y preparación para la inseminación artificial. Incluye '+attempts+' '+(attempts===1?'intento':'intentos')+' del procedimiento.';
+  }
   const detail=item.incluye||item.includes||item.descripcion||item.description||'';
   if(String(detail).trim() && !/precio neto|opción recomendada|opción ampliada/i.test(detail))return String(detail).trim();
-  const name=String(item.nombre||item.name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-  if(/inseminacion/.test(name))return /2\s*intentos/.test(name)?'2 intentos de inseminación artificial.':'1 intento de inseminación artificial.';
+  if(/\bfiv\b|fertilizacion in vitro/.test(name))return 'Consultas de seguimiento y preparación para el tratamiento de fertilización in vitro.';
   if(item.code==='virtual_seguimiento')return 'Consulta de seguimiento por videollamada con el Dr. Héctor.';
   if(item.code==='embarazo_control')return 'Consulta presencial de seguimiento del embarazo con el Dr. Héctor.';
   if(item.code==='balance_seguimiento')return 'Consulta presencial de seguimiento con el Dr. Héctor.';
