@@ -107,7 +107,7 @@ function compactQuoteRequests(body,doc){
  const rows=table.table.tableRows;
  for(let row=rows.length-1;row>count;row--)requests.push({deleteTableRow:{tableCellLocation:{tableStartLocation:{index:table.startIndex},rowIndex:row,columnIndex:0}}});
  requests.push({deleteTableColumn:{tableCellLocation:{tableStartLocation:{index:table.startIndex},rowIndex:0,columnIndex:1}}});
- [170,234,100].forEach((width,i)=>requests.push({updateTableColumnProperties:{tableStartLocation:{index:table.startIndex},columnIndices:[i],tableColumnProperties:{widthType:'FIXED_WIDTH',columnWidth:{magnitude:width,unit:'PT'}},fields:'widthType,columnWidth'}}));
+ [170,234,100].forEach((width,i)=>requests.push({updateTableColumnProperties:{tableStartLocation:{index:table.startIndex},columnIndices:[i],tableColumnProperties:{widthType:'FIXED_WIDTH',width:{magnitude:width,unit:'PT'}},fields:'widthType,width'}}));
  if(body.mostrar_total===false||body.modo==='comparativa'){
   const replace=(from,to)=>requests.push({replaceAllText:{containsText:{text:from,matchCase:true},replaceText:to}});
   // The amount was substituted earlier; target its exact formatted value in total cell only.
