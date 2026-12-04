@@ -39,7 +39,7 @@
 <script src="services.js"></script>
 <script src="scheduling-guards.js?v=20261028"></script>
 <script src="admin-operations.js?v=20261005"></script>
-<script src="hospital-quotes.js?v=20261023"></script>
+<script src="hospital-quotes.js?v=20261204"></script>
 <script>
 const C = window.HECTOR_CONFIG || {};
 const S = window.HECTOR_SERVICES || [];
@@ -54,6 +54,7 @@ let state = {
   loadingText:'',
   patient:null,
   quoteItems:[],
+  quoteShowTotal:true,
   quoteResult:null,
   promoDate:'',
   pin:'',
@@ -737,13 +738,24 @@ function citas(){
   </div>`;
 }
 
+function defaultQuoteIncludes(item){
+  const detail=item.incluye||item.includes||item.descripcion||item.description||'';
+  if(String(detail).trim() && !/precio neto|opción recomendada|opción ampliada/i.test(detail))return String(detail).trim();
+  const name=String(item.nombre||item.name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  if(/inseminacion/.test(name))return /2\s*intentos/.test(name)?'2 intentos de inseminación artificial.':'1 intento de inseminación artificial.';
+  if(item.code==='virtual_seguimiento')return 'Consulta de seguimiento por videollamada con el Dr. Héctor.';
+  if(item.code==='embarazo_control')return 'Consulta presencial de seguimiento del embarazo con el Dr. Héctor.';
+  if(item.code==='balance_seguimiento')return 'Consulta presencial de seguimiento con el Dr. Héctor.';
+  return '';
+}
+function setQuoteMode(showTotal){state.quoteShowTotal=showTotal;state.quoteResult=null;render();}
 function addQuoteItem(code){
   const s=code?S.find(x=>x.code===code):S[0];
   if(!s)return;
   state.quoteItems.push({
     concepto:s.name,
     descripcion:s.description||'',
-    incluye:'',
+    incluye:defaultQuoteIncludes(s),
     precio_lista:Number(s.regular??s.promo??0),
     precio_promo:(s.promo!=null && Number(s.promo)!==Number(s.regular)) ? Number(s.promo) : 0,
     precio:Number(s.promo??s.regular??0)
@@ -858,7 +870,7 @@ function cotizaciones(){
             <div class="flex gap-3">
               <div class="min-w-0 flex-1">
                 <div class="font-medium">${x.concepto}</div>
-                <div class="text-xs text-slate-500 mt-1">${x.descripcion}</div>
+                
                 <label class="block text-xs text-slate-500 mt-3">Incluye <span class="text-slate-400">(opcional)</span></label>
                 <input class="input mt-1" placeholder="Ej. ultrasonido, valoración, interpretación…" value="${String(x.incluye||'').replace(/"/g,'&quot;')}" oninput="updateInclude(${i},this.value)">
                 <div class="grid sm:grid-cols-2 gap-3 mt-3">
@@ -877,7 +889,14 @@ function cotizaciones(){
             </div>
           </div>`).join(''):`<div class="border border-dashed rounded-2xl p-5 text-sm text-slate-500">Agrega un servicio desde el catálogo inferior.</div>`}
         </div>
-        <div class="flex justify-between border-t mt-5 pt-4"><b>Total</b><b id="quoteTotal">${money(quoteTotal())}</b></div>
+        <div class="border-t mt-5 pt-4">
+          <label class="text-sm font-medium">Presentación del presupuesto</label>
+          <select aria-label="Presentación del presupuesto" class="input mt-2" onchange="setQuoteMode(this.value==='total')">
+            <option value="total" ${state.quoteShowTotal!==false?'selected':''}>Cotización con total</option>
+            <option value="comparativa" ${state.quoteShowTotal===false?'selected':''}>Comparar opciones sin sumar</option>
+          </select>
+          ${state.quoteShowTotal!==false?`<div class="flex justify-between mt-4"><b>Total</b><b id="quoteTotal">${money(quoteTotal())}</b></div>`:'<p class="text-sm text-slate-500 mt-3">Cada concepto es una opción independiente. El PDF no mostrará una suma total.</p>'}
+        </div>
         ${hospitalQuoteOptions()}
         <button onclick="generateQuote()" class="btn w-full rounded-2xl py-4 mt-4 font-semibold" ${(!state.patient||!state.quoteItems.length)?'disabled':''}>Generar cotización PDF</button>
         ${quoteResultCard()}
@@ -906,6 +925,7 @@ function cotizaciones(){
 async function generateQuote(){
   if(!state.patient||!state.quoteItems.length)return;
   if(!C.quoteWebhook)return toast('Falta configurar quoteWebhook');
+  if(state.quoteShowTotal===false && state.quoteHospitalsEnabled)return toast('Para comparar hospitales con el total de conceptos, elige Cotización con total.');
   let hospitales=[];
   try{hospitales=selectedQuoteHospitals();}catch(e){return toast(e.message);}
   setLoading(true,'Generando cotización…');
@@ -929,7 +949,9 @@ async function generateQuote(){
       precio:effectiveQuotePrice(x),
       nimbo_item_id:x.nimbo_item_id||null
     })),
-    total:quoteTotal(),
+    mostrar_total:state.quoteShowTotal!==false,
+    modo:state.quoteShowTotal===false?'comparativa':'cotizacion',
+    total:state.quoteShowTotal===false?null:quoteTotal(),
     hospitales
   };
   try{
@@ -983,8 +1005,8 @@ function addNimboItemToQuote(id){
 
   state.quoteItems.push({
     concepto:p.nombre||'Concepto Nimbo',
-    descripcion:'Concepto tomado del catálogo de Nimbo',
-    incluye:'',
+    descripcion:'',
+    incluye:defaultQuoteIncludes(p),
     precio_lista:Number(p.precio||0),
     precio_promo:0,
     precio:Number(p.precio||0),
@@ -1351,6 +1373,7 @@ function logout(){
   state.patient=null;
   state.patientResults=[];
   state.quoteItems=[];
+  state.quoteShowTotal=true;
   state.quoteResult=null;
   state.products=[];
   state.productsLoaded=false;
@@ -1408,7 +1431,8 @@ window.addEventListener('appinstalled',()=>{deferredInstallPrompt=null;installBa
 setTimeout(renderInstallBanner,900);
 
 render();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw-admin.js?v=37');
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw-admin.js?v=38');
 </script>
 </body>
 </html>
+
