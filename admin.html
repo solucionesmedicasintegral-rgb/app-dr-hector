@@ -726,6 +726,11 @@ function appointmentCards(){
 function citas(){
   return `<div class="space-y-4">
     <section><h2 class="text-2xl font-semibold">Citas</h2><p class="text-sm text-slate-500 mt-1">Gestión conectada con Nimbo.</p></section>
+    <section class="card rounded-3xl p-5 flex flex-wrap items-center justify-between gap-3">
+      <div><h3 class="font-semibold text-lg">Registro por liga · Prueba interna</h3>
+      <p class="text-sm text-slate-500 mt-1">Consulta horarios y prueba el registro en este navegador. No reserva citas. Usa datos ficticios.</p></div>
+      <a class="btn rounded-xl py-2 px-3 text-sm inline-block" href="https://registro-hector-prueba-smi-1726.alikewand128.chatgpt.site/" target="_blank" rel="noopener noreferrer">Generar liga de prueba</a>
+    </section>
     ${patientSearchBox()}
     ${adminBookingPanel()}
     <section class="card rounded-3xl p-5">
