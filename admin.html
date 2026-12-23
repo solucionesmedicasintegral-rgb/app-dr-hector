@@ -729,7 +729,7 @@ function citas(){
     <section class="card rounded-3xl p-5 flex flex-wrap items-center justify-between gap-3">
       <div><h3 class="font-semibold text-lg">Registro de pacientes por liga</h3>
       <p class="text-sm text-slate-500 mt-1">Verifica el expediente, elige un horario y comparte una liga de 15 minutos. La paciente reserva al enviar si los datos coinciden y el servicio admite reserva automática. Revisa solo las excepciones.</p></div>
-      <a class="btn rounded-xl py-2 px-3 text-sm inline-block" href="https://registro-hector-prueba-smi-1726.alikewand128.chatgpt.site/" target="_blank" rel="noopener noreferrer">Generar liga y revisar solicitudes</a>
+      <button type="button" class="btn rounded-xl py-2 px-3 text-sm inline-block" onclick="abrirLigas()">Generar liga y revisar solicitudes</button>
     </section>
     ${patientSearchBox()}
     ${adminBookingPanel()}
@@ -1373,7 +1373,56 @@ function productos(){
 }
 
 
+let cerrarLigas=null;
+window.addEventListener('pagehide',()=>cerrarLigas?.());
+async function abrirLigas(){
+ if(!state.authorized||!state.pin||cerrarLigas)return;
+ const endpoint='https://registro-hector-prueba-smi-1726.alikewand128.chatgpt.site/recepcion';
+ const modal=document.createElement('dialog');
+ modal.style.cssText='margin:auto;width:min(900px,100%);height:96vh;height:96dvh;max-width:100%;max-height:100%;padding:0;border:none;border-radius:16px;background:#f8f5ed;color:#253415;overflow:hidden';
+ modal.innerHTML='<div style="display:flex;height:100%;flex-direction:column"><div style="display:flex;justify-content:space-between;align-items:center;background:#263414;color:white;padding:10px 16px"><strong>Ligas de cita</strong><button type="button" style="padding:8px 14px;border:1px solid #b9c4a6;border-radius:12px">Volver a Citas</button></div><div role="status" style="margin:auto;padding:24px;text-align:center">Verificando acceso del consultorio…</div></div>';
+ const msg=modal.querySelector('[role=status]'),frame=document.createElement('iframe'),channel=new MessageChannel();
+ const previous=document.body.style.overflow;
+ let token='',closed=false,timer;
+ async function api(data){
+   const r=await fetch(endpoint,{method:'POST',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store',keepalive:data.op==='close',signal:AbortSignal.timeout(58000),body:JSON.stringify(data)});
+   return {status:r.status,body:await r.json()}
+ }
+ function revoke(){if(token){api({op:'close',token}).catch(()=>{});token=''}}
+ function stop(){clearTimeout(timer);channel.port1.close();frame.remove();revoke()}
+ function close(){if(closed)return;closed=true;stop();modal.close();modal.remove();document.body.style.overflow=previous;cerrarLigas=null}
+ function expired(){stop();msg.hidden=false;msg.textContent='Venció el acceso. Vuelve a Citas y abre de nuevo el generador.'}
+ cerrarLigas=close;
+ modal.querySelector('button').onclick=close;
+ modal.oncancel=e=>{e.preventDefault();close()};
+ document.body.append(modal);modal.showModal();document.body.style.overflow='hidden';
+ try{
+   const {body,status}=await api({op:'start',pin:state.pin});
+   if(status!==200||!body.token||!body.html){
+    msg.textContent=status===429?'Demasiados intentos. Espera cinco minutos.':status===401?'Acceso no autorizado. Vuelve a ingresar al admin.':'No se pudo validar el acceso. Cierra y vuelve a intentar.';return
+   }
+   token=body.token;
+   if(closed||!state.authorized){revoke();return}
+   timer=setTimeout(expired,1800000);
+   channel.port1.onmessage=async({data,ports})=>{
+     const reply=ports[0];
+     if(!reply||!token||!state.authorized||closed)return;
+     try{
+       const result=await api({op:'call',token,path:data.path,input:data.input});
+       if(result.status===401){expired();return}
+       if(!closed)reply.postMessage(result)
+     }catch{reply.postMessage({status:503,body:{}})}
+     finally{reply.close()}
+   };
+   frame.title='Generar liga y revisar solicitudes';
+   frame.setAttribute('sandbox','allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox');
+   frame.style.cssText='flex:1;min-height:0;width:100%;border:0';
+   frame.addEventListener('load',()=>{if(!closed){msg.hidden=true;frame.contentWindow.postMessage('recepcion','*',[channel.port2])}},{once:true});
+   frame.srcdoc=body.html;msg.parentElement.append(frame)
+ }catch{stop();msg.hidden=false;msg.textContent='No se pudo conectar con el generador. Verifica tu conexión y vuelve a abrirlo.'}
+}
 function logout(){
+  cerrarLigas?.();
   resetAdminBooking();
   resetHospitalQuote();
   state.dashboardErrors=[];state.ordersUpdatedAt='';state.tomorrowUpdatedAt='';state.tomorrowAppointments=[];state.tomorrowLoaded=false;
@@ -1402,7 +1451,7 @@ function logout(){
   render();
 }
 function go(v){state.view=v;render()}
-function render(){document.querySelector('#root').innerHTML=state.authorized?shell():login()}
+function render(){if(!state.authorized)cerrarLigas?.();document.querySelector('#root').innerHTML=state.authorized?shell():login()}
 
 
 let deferredInstallPrompt=null;
